@@ -172,6 +172,10 @@ I grouped tracks by their reference popularity score and computed the mean of fi
 | $$(60, 80]$$ | 8,335 | 0.595 | 0.640 | 0.487 | 0.276 | 0.181 |
 | $$(80, 100]$$ | 501 | 0.659 | 0.668 | 0.513 | 0.209 | 0.175 |
 
+The heatmap shows the mean in each cell. The color indicates how many standard deviations that mean is above or below the average of the six band means for the same feature.
+
+<iframe src="assets/popularity-audio-features.html" title="Heatmap of mean audio features by popularity band" style="display: block; width: 100%; border: 0;" height="400" loading="lazy"></iframe>
+
 Tracks in the highest popularity band have higher average danceability and lower average acousticness and liveness than tracks in the other bands. Energy and valence show no clear monotonic relationship with popularity.
 
 ## Assessment of Missingness
