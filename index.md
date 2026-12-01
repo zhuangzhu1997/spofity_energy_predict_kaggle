@@ -13,6 +13,8 @@ The original track table, `music_tracks.csv`, contains 114,000 rows with 1,000 r
 
 The key track columns are `track_id`, Spotify's identifier for each track, and `track_genre`, the label attached to each record. `energy` is the target. `loudness` measures overall level in decibels, `danceability` describes suitability for dancing, `acousticness` measures how likely a track is to be acoustic, `tempo` is estimated beats per minute, and `time_signature` is the estimated number of beats per measure. The `artists` column records artist credits, and `popularity` is a Spotify score from 0 to 100.
 
+Four other audio inputs describe what a recording sounds like. `speechiness` reflects spoken content, `instrumentalness` estimates whether vocals are absent, `liveness` estimates the presence of a live audience, and `valence` measures how positive the music sounds. [Spotify dataset field definitions](https://dsc80.com/proj04/project4-music/#dataset-description)
+
 ## Data Cleaning and Exploratory Data Analysis
 
 ### Data cleaning
@@ -21,7 +23,7 @@ The key track columns are `track_id`, Spotify's identifier for each track, and `
 - I treated zeros in `tempo` and values of 0 or 1 in `time_signature` as missing. When a track appeared under multiple labels and a copy had a valid tempo, I used that value. All valid tempo values agreed within each track ID.
 - I dropped `release_date` because records for the same track ID could have conflicting dates. I matched 23,342 of the original 114,000 rows (20.5%) to the upstream table by track ID. Among IDs with multiple records, dates conflicted for 1.5% of matched IDs and 79.0% of unmatched IDs. For example, the course file assigns tracks from *The Complete Hank Williams* to years from 1956 through 2023, while Spotify lists the album as released in 1998.
 - I kept one row per `track_id` in `tracks_cleaned` so the same track would appear only once in the analyses and model splits. I used the median of the distinct popularity scores as the track's reference popularity. A separate `genre_track_cleaned` table preserves all 113,549 unique track–genre pairs, including tracks with multiple labels.
-- In the artist table, I kept `id` as the key because different artists can share a name. I parsed the genre-tag lists, counted empty lists as zero recorded tags, and retained the 11 artists with blank follower counts. The string `"None"` was retained where it was an actual artist name. The prediction model uses artist credits recorded in the track table.
+- I analyzed the artist table separately and kept `id` as its key because different artists can share a name. I parsed the genre-tag lists, counted empty lists as zero recorded tags, and retained the 11 artists with blank follower counts. The string `"None"` was retained where it was an actual artist name. The prediction model takes its artist credits directly from the track table.
 
 The first five rows of `tracks_cleaned`, shown with selected columns, are below.
 
@@ -51,7 +53,7 @@ Energy and loudness are strongly positively correlated across all 89,740 cleaned
 
 I kept sleep and classical because they had similarly low median Energy but different distribution shapes in the exploratory analysis. Using only Energy scores from the training set, I added three genres by maximizing the smallest Wasserstein distance among the ten pairs of genres. When groups tied, I chose the one with the highest average distance. This selected tango, reggaeton, and death metal, alongside sleep and classical.
 
-Sleep and classical have low medians, with sleep spread across a wider range. Tango falls in the middle, reggaeton tends higher, and most death metal tracks are near the top of the scale.
+I kept the original Spotify labels. The five groups span music tagged for sleep, classical repertoire, two distinct dance traditions in tango and reggaeton, and extreme metal. Sleep and classical have low medians, with sleep spread across a wider range. Tango falls in the middle, reggaeton tends higher, and most death metal tracks are near the top of the scale.
 
 <iframe src="assets/energy-by-genre.html" title="Training set Energy distributions for sleep, classical, tango, reggaeton, and death metal" style="display: block; width: 100%; border: 0;" height="450" loading="lazy"></iframe>
 
@@ -108,7 +110,7 @@ Tracks in the highest popularity band have higher average danceability and lower
 
 ### NMAR analysis
 
-Tempo and time signature may be harder to estimate in recordings with weak or irregular rhythms. If extraction still depends on the true tempo or meter after accounting for observed features, that would be missing not at random (NMAR). Rhythm-detection confidence or extraction failure codes could help explain missing track features. Artist metadata collection logs or an account-availability flag could help explain blank follower counts.
+I consider tempo a plausible missing-not-at-random (NMAR) candidate. Beat detection may fail more often for some true tempos, even after accounting for observed audio features. A similar mechanism is plausible for time signature if meter affects extraction. Rhythm-detection confidence or extraction failure codes could help account for those failures. Artist metadata collection logs or an account-availability flag could help explain blank follower counts.
 
 ### Missingness dependency
 
@@ -152,6 +154,8 @@ I frame catalog completion as **regression**. The target is `energy`, a continuo
 
 Spotify computes Energy from audio. I estimate the score from existing audio summaries, including loudness, and from catalog metadata available at prediction time. The genre input uses the five selected tags, and the artist input uses the first credited name recorded in the catalog. Energy values for the artist encoding come from the fitting data.
 
+Loudness and rhythm help describe how intense or active a track sounds. Vocal content, acousticness, and liveness help distinguish recordings with different production or performance styles. Valence, musical key, mode, and duration let the model account for differences in mood, tonality, and track length among recordings with similar loudness.
+
 I use **mean absolute error (MAE)** as the primary metric because it measures the average absolute error directly in Energy units. RMSE gives greater weight to a few large errors. I also report $$R^2$$ to summarize how much variation in Energy the models explain.
 
 ## Baseline Model
@@ -161,7 +165,7 @@ I keep each track's assignment from the original 80/20 split by track ID, then f
 - **Training median.** A constant predictor that minimizes absolute error on the training targets.
 - **Ridge regression.** A linear model with regularization strength $$\alpha = 10$$. The pipeline constructs features, imputes missing values with medians and adds missingness indicators, standardizes the features, and fits Ridge.
 
-Of the 12 original Ridge inputs, 10 are quantitative, none are ordinal, and two are nominal. The quantitative inputs include eight continuous measurements, track duration, and the time-signature count. I log-transform duration, represent major and minor mode with a binary column, and represent musical key by its sine and cosine. This gives 13 columns before adding missingness indicators. Predictions are clipped to $$[0, 1]$$ for evaluation.
+Of the 12 original Ridge inputs, 10 are quantitative, none are ordinal, and two are nominal. The quantitative inputs are danceability, loudness, speechiness, acousticness, instrumentalness, liveness, valence, tempo, duration, and the estimated beats per measure. I log-transform duration, represent major and minor mode with a binary column, and encode musical key by its sine and cosine so that keys near the ends of the scale remain close. This gives 13 columns before adding missingness indicators. Predictions are clipped to $$[0, 1]$$ for evaluation.
 
 Energy and loudness were strongly associated in the EDA, giving a linear model a useful starting point. Ridge achieved a test MAE of **0.1149**, compared with 0.3065 for the training median. About **43%** of Ridge predictions still had an absolute error greater than 0.10 Energy units.
 
@@ -171,14 +175,22 @@ The final model is a ReLU multilayer perceptron (MLP) regressor. It extends the 
 
 - **Relative amplitude.** $$10^{\mathrm{loudness}/20}$$ converts decibels to linear relative amplitude. I use both representations so the model can use multiplicative changes in amplitude when estimating perceived Energy.
 - **Loudness–acousticness interaction.** $$(\mathrm{loudness} + 30) \times \mathrm{acousticness}$$ gives the model a way to represent how the relationship between loudness and Energy may vary with acousticness. The product uses −30 dB as the reference loudness.
-- **Genre tags.** A binary feature for each selected genre allows the model to account for differences in musical style and typical Energy. I compared versions with and without these tags during validation.
-- **First credited artist.** An artist's prior releases may share production or performance styles. I encode the normalized name with a smoothed Energy mean. Within each pipeline fit, five-fold cross-fitting encodes each track using the other four folds. Validation and test tracks use the mapping from the fitting rows. Unseen artists receive the fitting set's mean Energy.
+
+### Model pipeline
+
+I fit the feature transformations and the MLP together in a single pipeline. Each validation fit learns its preprocessing from that fold's training rows.
+
+- **Audio.** I fill missing values with training medians, add separate indicators for missing tempo and time signature, and standardize the audio features.
+- **Genre.** When this branch is included, the pipeline learns one binary indicator per selected genre label. A track can activate each selected label that it carries.
+- **First credited artist.** An artist's recordings may share production or performance styles. I encode the normalized name of the first credited artist with a smoothed Energy mean. Five-fold cross-fitting encodes each training track with a mapping from the other four folds. Validation and testing tracks use the mapping from all rows used for that fit. An unseen artist receives the mean Energy of those rows.
 
 ### Model selection and refit
 
 Genre Energy distributions differ in the EDA, so I compared audio and artist features with and without genre tags. With all three inputs, a single 128-unit layer had a lower mean validation MAE than the two-layer network with 128 and 64 units (0.07971 and 0.08175, respectively). That led me to try wider single layers.
 
-For each feature set, I tried single layers of 64, 128, 512, and 1,024 units and the two-layer network. I fixed $$\alpha = 0.01$$ and capped training at 250 epochs. I fit all ten configurations from scratch on the same three shuffled folds of the training set, for 30 fits in total.
+For each feature set, I tried single layers of 64, 128, 512, and 1,024 units and the two-layer network. I trained with Adam using an initial learning rate of 0.001, batches of 512 tracks, and $$L_2$$ regularization with $$\alpha = 0.01$$. Training ran for up to 250 epochs, with a training-loss improvement tolerance of 0.00001 and a patience of 15 epochs.
+
+I fit all ten configurations from scratch on the same three shuffled folds of the training set, for 30 fits in total. I selected the configuration with the lowest mean validation MAE. The five-fold artist encoding happens inside each fit, while the three outer folds measure model performance for selection.
 
 The single 1,024-unit layer with audio, genre, and artist features had the lowest mean validation MAE, **0.07201**, with a standard deviation of **0.00169**. With the same feature set, the 128-unit and 512-unit models had mean validation MAEs of **0.07971** and **0.07301**, respectively.
 
