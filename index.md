@@ -202,7 +202,7 @@ I refit the selected MLP on all 3,943 tracks in the training set and compared it
 | Ridge regression | 0.1149 | 0.7682 | 57.03% |
 | **MLP regression** | **0.0735** | **0.8838** | **75.53%** |
 
-The MLP lowered test MAE by **about 36%** relative to Ridge and had lower MAE in all five genres. For a supplementary check, I defined high Energy as $$\mathrm{Energy} > 0.5$$. Applying the same threshold to predictions gave a **balanced accuracy of 0.9305**, the average recall across the high- and low-Energy groups. Using the continuous predictions as ranking scores gave a **ROC AUC of 0.9764**.
+The MLP lowered test MAE by **about 36%** relative to Ridge and had lower MAE in all five genres.
 
 | Genre | Test tracks | Ridge MAE | MLP MAE |
 | --- | ---: | ---: | ---: |
@@ -211,6 +211,20 @@ The MLP lowered test MAE by **about 36%** relative to Ridge and had lower MAE in
 | Tango | 205 | 0.1036 | 0.0718 |
 | Reggaeton | 211 | 0.0918 | 0.0538 |
 | Death metal | 194 | 0.0918 | 0.0411 |
+
+### Supplementary evaluation at an Energy threshold
+
+I trained Ridge and the MLP as regressors on continuous Energy scores. MAE and $$R^2$$ on those scores are the primary evaluation. After fitting, I asked a separate question about the same predictions. How well can they identify tracks with Energy above 0.5?
+
+I labeled tracks with observed $$\mathrm{Energy} > 0.5$$ as high Energy and the remaining tracks as low Energy. For accuracy and balanced accuracy, I applied the same cutoff to the predicted scores. Accuracy is the proportion of all tracks classified correctly. Balanced accuracy gives the high- and low-Energy groups equal weight by averaging their recalls. ROC AUC uses the original continuous predictions as ranking scores and measures how well they separate the two groups across decision thresholds.
+
+| Prediction source | Accuracy | Balanced accuracy | ROC AUC |
+| --- | ---: | ---: | ---: |
+| Training-set majority reference | 0.5268 | 0.5000 | 0.5000 |
+| Ridge regression scores | 0.8928 | 0.8935 | 0.9606 |
+| **MLP regression scores** | **0.9302** | **0.9305** | **0.9764** |
+
+Ranking was harder close to the cutoff. Among the 121 test tracks with observed Energy between 0.40 and 0.60 (excluding 0.60), the MLP's ROC AUC was 0.6971.
 
 ## Fairness Analysis
 
