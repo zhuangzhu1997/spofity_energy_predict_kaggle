@@ -180,6 +180,8 @@ The final model is a ReLU multilayer perceptron (MLP) regressor. It extends the 
 
 I fit the feature transformations and the MLP together in a single pipeline. Each validation fit learns its preprocessing from that fold's training rows.
 
+{% include final-model-pipeline.html %}
+
 - **Audio.** I fill missing values with training medians, add separate indicators for missing tempo and time signature, and standardize the audio features.
 - **Genre.** When this branch is included, the pipeline learns one binary indicator per selected genre label. A track can activate each selected label that it carries.
 - **First credited artist.** An artist's recordings may share production or performance styles. I encode the normalized name of the first credited artist with a smoothed Energy mean. Five-fold cross-fitting encodes each training track with a mapping from the other four folds. Validation and testing tracks use the mapping from all rows used for that fit. An unseen artist receives the mean Energy of those rows.
