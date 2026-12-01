@@ -1,14 +1,13 @@
 ---
 layout: default
-title: Predicting Spotify Track Energy Across 114 Genres
+title: Predicting Spotify Track Energy Across Five Genres
 ---
 
 ## Introduction
 
-Can we predict Spotify's Energy score from a track's audio features
-and catalog metadata? I study 89,740 tracks across 114 genres.
+Can we predict Spotify's Energy score from a track's audio features and catalog metadata? I explore 89,740 unique tracks across 114 genre labels and build a prediction model for five selected genres.
 
-Spotify's Energy score ranges from 0 to 1 and measures the perceived intensity and activity of a track. I first explore how Energy and other audio features vary by genre, then test how well the available features can reconstruct Energy for held-out tracks.
+Spotify's Energy score ranges from 0 to 1 and measures the perceived intensity and activity of a track. An estimate could help a catalog group tracks by intensity when the score is missing.
 
 The original track table, `music_tracks.csv`, contains 114,000 rows with 1,000 records for each genre. A track can appear under multiple genre labels. The accompanying `artists.csv` contains artist names, follower counts, popularity scores, and genre tags. The analysis uses the DSC 80 Spotify dataset, which is adapted from an upstream Kaggle dataset. [Course dataset description](https://dsc80.com/proj04/project4-music/) · [Upstream dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks/data)
 
@@ -22,7 +21,7 @@ The key track columns are `track_id`, Spotify's identifier for each track, and `
 - I treated zeros in `tempo` and values of 0 or 1 in `time_signature` as missing. When a track appeared under multiple labels and a copy had a valid tempo, I used that value. All valid tempo values agreed within each track ID.
 - I dropped `release_date` because some records with the same track ID had conflicting dates. For example, the dataset spreads tracks from *The Complete Hank Williams* across 1956–2023, while Spotify gives the album a single release date in 1998.
 - I kept one row per `track_id` in `tracks_cleaned` so the same track would appear only once in the analyses and model splits. I used the median of the distinct popularity scores as the track's reference popularity. A separate `genre_track_cleaned` table preserves all 113,549 unique track–genre pairs, including tracks with multiple labels.
-- In the artist table, I kept `id` as the key because different artists can share a name. I parsed genre tags into lists and retained the 11 artists whose follower counts were missing. The string `"None"` was retained where it was an actual artist name.
+- In the artist table, I kept `id` as the key because different artists can share a name. I parsed the genre-tag lists, counted empty lists as zero recorded tags, and retained the 11 artists with blank follower counts. The string `"None"` was retained where it was an actual artist name.
 
 The first five rows of `tracks_cleaned`, shown with selected columns, are below.
 
@@ -50,11 +49,13 @@ Energy and loudness are strongly positively correlated across all 89,740 cleaned
 
 #### Energy by genre
 
-I chose classical, sleep, jazz, EDM, and heavy metal to compare quiet listening contexts, an intermediate group, and styles often associated with louder or more active recordings. Classical tracks generally have lower Energy scores, while EDM and heavy metal tracks have higher scores. Sleep tracks have a low median and show two concentrations at different Energy levels.
+I kept sleep and classical because they had similarly low median Energy but different distribution shapes in the exploratory analysis. Using only Energy scores from the development split, I added three genres by maximizing the smallest Wasserstein distance among the ten pairs of genres. When groups tied, I chose the one with the highest average distance. This selected tango, reggaeton, and death metal, alongside sleep and classical.
 
-<iframe src="assets/energy-by-genre.html" title="Spotify Energy distributions across five genres" style="display: block; width: 100%; border: 0;" height="430" loading="lazy"></iframe>
+Sleep and classical have low medians, with sleep spread across a wider range. Tango falls in the middle, reggaeton tends higher, and most death metal tracks are near the top of the scale.
 
-The relationship between genre and audio features also varies across the full set of labels. Among the seven audio features examined, speechiness has the strongest absolute association with the comedy label ($$r = 0.625$$), consistent with substantial spoken content. Opera tracks have lower average danceability than the remaining tracks (0.313 versus 0.565).
+<iframe src="assets/energy-by-genre.html" title="Development-set Energy distributions for sleep, classical, tango, reggaeton, and death metal" style="display: block; width: 100%; border: 0;" height="450" loading="lazy"></iframe>
+
+The relationship between genre and audio features also varies across the full set of 114 labels. Among the seven audio features examined, speechiness has the strongest absolute association with the comedy label ($$r = 0.625$$), consistent with substantial spoken content. Opera tracks have lower average danceability than the remaining tracks (0.313 versus 0.565).
 
 #### Genre by features
 
@@ -107,9 +108,11 @@ Tracks in the highest popularity band have higher average danceability and lower
 
 ### NMAR analysis
 
-Tempo may be harder to estimate for tracks with weak rhythmic structure. If the missingness still depended on the true tempo after accounting for observed features, it would be missing not at random (NMAR). The available data do not establish that mechanism. Rhythm-detection confidence or feature-extraction failure codes could help explain which tracks are missing tempo or time signature values.
+Tempo and time signature may be harder to estimate in recordings with weak or irregular rhythms. If extraction still depends on the true tempo or meter after accounting for observed features, that would be missing not at random (NMAR). Rhythm-detection confidence or extraction failure codes could help explain missing track features. Artist metadata collection logs or an account-availability flag could help explain blank follower counts.
 
 ### Missingness dependency
+
+#### Track features
 
 I tested tempo missingness against Energy and whether the track had multiple credited artists. I tested time signature missingness against danceability and the explicit-content flag. In each test, the null hypothesis was that missingness and the compared feature were independent. I permuted the missingness labels 5,000 times and compared the absolute observed difference in group means or proportions with the permutation distribution.
 
@@ -120,13 +123,21 @@ I tested tempo missingness against Energy and whether the track had multiple cre
 | `time_signature` | 1,008 ($$1.12\%$$) | Danceability | 0.351 | 0.565 | $$-0.2139$$ | 0.0002 |
 | `time_signature` | 1,008 ($$1.12\%$$) | Explicit-content flag | $$7.24\%$$ | $$8.60\%$$ | $$-1.36$$ pp | 0.1252 |
 
-At the $$0.05$$ significance level, tempo missingness was associated with Energy, and time signature missingness was associated with danceability. These associations are consistent with a missing-at-random (MAR) explanation. The exploratory comparisons did not detect associations between tempo missingness and having multiple credited artists, or between time signature missingness and the explicit-content flag. Differences between proportions are shown in percentage points (pp).
+At the $$0.05$$ significance level, tempo missingness was associated with Energy, and time signature missingness was associated with danceability. Both associations are evidence against missing completely at random (MCAR) for those fields and are consistent with missing at random (MAR) given observed features. The comparisons cannot distinguish MAR from NMAR. I found insufficient evidence of an association with multiple artist credits or the explicit-content flag. Differences between proportions are shown in percentage points (pp).
 
 <iframe src="assets/audio-feature-missingness.html" title="Energy and danceability distributions by missingness status" style="display: block; width: 100%; border: 0;" height="600" loading="lazy"></iframe>
 
+#### Artist follower counts
+
+The artist table has **11 blank follower counts out of 1,162,095 artists (0.0009%)**. I counted the 856,500 empty genre lists separately as zero recorded tags.
+
+I tested whether follower-count missingness was associated with artist popularity. In 20,000 permutations I reassigned the 11 missing labels without replacement, using the absolute difference in group means to assess the observed result. Mean popularity was **7.36** for artists with missing follower counts and **8.80** for artists with observed counts. The difference was **−1.43 points**, with a two-sided **$$p = 0.7359$$**.
+
+The test gives insufficient evidence of an association at the 0.05 level. With only 11 missing records, it has limited ability to detect modest differences. The missingness mechanism remains undetermined. I kept those records for analyses of their observed artist fields.
+
 ## Hypothesis Testing
 
-The [genre comparison](#energy-by-genre) shows that sleep and classical tracks have similarly low median Energy scores but visibly different distribution shapes. I used a two-sample Kolmogorov–Smirnov (KS) test to compare the full distributions.
+The [genre comparison](#energy-by-genre) shows that sleep and classical tracks have similarly low median Energy scores but visibly different distribution shapes. I compared the full distributions with an exploratory two-sample Kolmogorov–Smirnov (KS) test.
 
 - **Null hypothesis.** The Energy distributions of sleep and classical tracks are the same.
 - **Alternative hypothesis.** Their Energy distributions differ.
@@ -137,51 +148,61 @@ The observed KS statistic was **0.2331** and the two-sided $$p$$-value was appro
 
 ## Framing a Prediction Problem
 
-I frame the prediction problem as **regression**. The target is `energy`, a continuous value between 0 and 1 that is present for every track in the cleaned table. The model covers the full catalog in the dataset, spanning 114 genre labels.
+I frame catalog completion as **regression**. The target is `energy`, a continuous score between 0 and 1. The model estimates Energy for tracks tagged sleep, classical, tango, reggaeton, or death metal.
 
-Spotify computes Energy from audio. This task reconstructs that score from related audio summaries, including loudness. The prediction scenario is catalog completion for entries that already have audio summaries, track-level genre tags, and artist credits. I take genre tags and artist credits from the catalog records and use Energy observations from the fitting data for the artist encoding.
+Spotify computes Energy from audio. I estimate the score from existing audio summaries, including loudness, and from catalog metadata available at prediction time. The genre input uses the five selected tags, and the artist input uses the first credited name recorded in the catalog. Energy values for the artist encoding come from the fitting data.
 
-I use **mean absolute error (MAE)** as the primary metric because it expresses the average prediction error directly in Energy units. I also report $$R^2$$ to show how much variation in Energy the models explain.
+I use **mean absolute error (MAE)** as the primary metric because it measures the average absolute error directly in Energy units. RMSE gives greater weight to a few large errors. I also report $$R^2$$ to summarize how much variation in Energy the models explain.
 
 ## Baseline Model
 
-After cleaning, each row represents one unique Spotify track ID. I use an 80/20 split into a development set of 71,792 tracks and a held-out test set of 17,948 tracks. I fit both baselines once on the full development set and reuse their test predictions in the final comparison. The same artist could appear in both sets. Recording identity across different track IDs was not verified.
+I keep each track's assignment from the original 80/20 split by track ID, then filter both sides to the five genres. This gives 3,943 development tracks and 989 held-out test tracks. I fit both baselines once on the development set and reuse their test predictions in the final comparison. The same artist can appear in both sets.
 
 - **Training median.** A constant predictor that minimizes absolute error on the training targets.
-- **Ridge regression.** A linear model with a regularization strength of $$\alpha = 10$$. The pipeline constructs features, imputes missing values with medians and adds missingness indicators, standardizes the features, and fits Ridge.
+- **Ridge regression.** A linear model with regularization strength $$\alpha = 10$$. The pipeline constructs features, imputes missing values with medians and adds missingness indicators, standardizes the features, and fits Ridge.
 
-The Ridge pipeline uses eight continuous audio measurements, log duration, time signature as a discrete count, mode as a binary major/minor indicator, and a sine/cosine encoding of musical key. That gives 13 feature columns before the imputer adds its indicators. Regression predictions are clipped to $$[0, 1]$$ for evaluation.
+Of the 12 original Ridge inputs, 10 are quantitative, none are ordinal, and two are nominal. The quantitative inputs include eight continuous measurements, track duration, and the time-signature count. I log-transform duration, represent major and minor mode with a binary column, and represent musical key by its sine and cosine. This gives 13 columns before adding missingness indicators. Predictions are clipped to $$[0, 1]$$ for evaluation.
 
-The EDA showed a strong relationship between Energy and loudness, giving a linear model a useful starting point. Ridge fitted on the full development set achieved a test MAE of 0.0933, compared with 0.2115 for the training median. About $$62\%$$ of its predictions were within 0.10 of the true Energy score.
+Energy and loudness were strongly associated in the EDA, giving a linear model a useful starting point. Ridge achieved a test MAE of **0.1149**, compared with 0.3065 for the training median. Ridge was within 0.10 Energy units on 57.0% of the test tracks.
 
 ## Final Model
 
-The final model is a ReLU multilayer perceptron (MLP) regressor. It extends the Ridge inputs with two engineered audio features and two sources of catalog metadata.
+The final model is a ReLU multilayer perceptron (MLP) regressor. It extends the Ridge inputs with two engineered audio features and uses catalog metadata.
 
 - **Relative amplitude.** $$10^{\mathrm{loudness}/20}$$ maps loudness from decibels to a linear amplitude scale.
 - **Loudness–acousticness interaction.** $$(\mathrm{loudness} + 30) \times \mathrm{acousticness}$$ lets the model learn how the relationship between loudness and Energy varies with acousticness.
-- **Genre tags.** Each genre gets a binary feature. A track with multiple tags can activate multiple features.
-- **First credited artist.** I encode the normalized name of the first credited artist with a smoothed Energy mean. Within each pipeline fit, five-fold cross-fitting gives each fitting track an encoding computed from the other four folds. Validation and test predictions use the artist mapping learned from the corresponding fitting set. Unseen artists receive that fitting set's mean Energy.
+- **Genre tags.** A binary feature for each selected genre allows the model to account for differences in musical style and typical Energy. I compared versions with and without these tags during validation.
+- **First credited artist.** An artist's prior releases may share production or performance styles. I encode the normalized name with a smoothed Energy mean. Within each pipeline fit, five-fold cross-fitting encodes each track using the other four folds. Validation and test tracks use the mapping from the fitting rows. Unseen artists receive the fitting set's mean Energy.
 
 ### Model selection and refit
 
-I fixed the $$L_2$$ regularization strength at $$\alpha = 0.01$$ and compared two feature sets, audio + artist and audio + genre + artist. For each feature set, I tried a single 64-unit hidden layer and a two-layer network with 128 and 64 units. I used the same three shuffled development-set folds for all four configurations and fit a fresh pipeline in each fold, for 12 fits in total. Audio, genre, and artist features with one 64-unit hidden layer achieved the lowest mean validation MAE, **0.07148**, with a standard deviation of **0.00072** across the three folds.
+I fixed the $$L_2$$ regularization strength at $$\alpha = 0.01$$ and set a maximum of 250 training epochs. For each of two feature sets, audio plus artist and audio plus genre and artist, I tried single hidden layers of 64, 128, 512, and 1,024 units and a network with two hidden layers of 128 and 64 units. I fit each of the ten configurations from scratch on the same three shuffled development folds.
 
-I refit the selected MLP on all 71,792 development tracks. I then compared its predictions with those of the two baselines on the original 17,948 held-out test tracks.
+The single 1,024-unit layer with audio, genre, and artist features had the lowest mean validation MAE, **0.07201**, with a standard deviation of **0.00169**. With the same feature set, the 128-unit and 512-unit models had mean validation MAEs of **0.07971** and **0.07301**, respectively.
+
+I refit the selected MLP on all 3,943 development tracks and compared it with the two baselines on the same 989 held-out tracks.
 
 | Model | Test MAE | Test $$R^2$$ | Predictions within 0.10 |
 | --- | ---: | ---: | ---: |
-| Training median | 0.2115 | $$-0.0242$$ | $$26.14\%$$ |
-| Ridge regression | 0.0933 | 0.7743 | $$62.01\%$$ |
-| **MLP regression** | **0.0690** | **0.8679** | **$$76.42\%$$** |
+| Training median | 0.3065 | -0.0002 | 12.64% |
+| Ridge regression | 0.1149 | 0.7682 | 57.03% |
+| **MLP regression** | **0.0735** | **0.8838** | **75.53%** |
 
-The final MLP lowered MAE by about $$26\%$$ compared with Ridge. As a supplementary check, I treated tracks with $$\mathrm{Energy} > 0.5$$ as positive and used the continuous Energy predictions as ranking scores. The MLP achieved a ROC AUC of 0.9707.
+The MLP lowered held-out MAE by **about 36%** relative to Ridge and had lower MAE in all five genres. As a supplementary check, I used the continuous predictions to rank tracks with $$\mathrm{Energy} > 0.5$$. The MLP achieved a ROC AUC of 0.9764.
+
+| Genre | Test tracks | Ridge MAE | MLP MAE |
+| --- | ---: | ---: | ---: |
+| Sleep | 206 | 0.1907 | 0.1348 |
+| Classical | 173 | 0.0924 | 0.0627 |
+| Tango | 205 | 0.1036 | 0.0718 |
+| Reggaeton | 211 | 0.0918 | 0.0538 |
+| Death metal | 194 | 0.0918 | 0.0411 |
 
 ## Fairness Analysis
 
 ### Does the model perform worse on tracks by unseen artists?
 
-I grouped test tracks by whether the normalized name of their first credited artist appeared as a first credit on any track in the development set. The refitted model uses a smoothed artist-specific Energy estimate for seen names and the development-set mean Energy for unseen names.
+I grouped test tracks by whether the normalized name of their first credited artist appeared as a first credit on any track in the five-genre development set. The refitted model uses a smoothed artist-specific Energy estimate for seen names and the development-set mean Energy for unseen names.
 
 - **Null hypothesis.** Artist-level mean squared errors are exchangeable between the seen and unseen groups.
 - **Alternative hypothesis.** Artist-weighted RMSE is higher for unseen artists.
@@ -192,7 +213,7 @@ I first averaged the squared errors within each artist, then averaged across art
 
 | First credited artist | Artists | Test tracks | Artist-weighted RMSE |
 | --- | ---: | ---: | ---: |
-| Seen during fitting | 6,353 | 16,284 | 0.0919 |
-| Unseen during fitting | 1,533 | 1,664 | 0.0991 |
+| Seen during fitting | 349 | 895 | 0.1065 |
+| Unseen during fitting | 85 | 94 | 0.1223 |
 
-The estimated RMSE difference was **0.0072** Energy units, with a one-sided permutation $$p$$-value of **0.0014**. At the $$0.05$$ significance level, I reject the null hypothesis. The refitted model had higher prediction error for unseen artists on this test set. Differences in genre mix or other track characteristics may also contribute to the observed gap.
+Artist-weighted RMSE was **0.0158** Energy units higher for unseen artists on this test set. The one-sided permutation test gave **$$p = 0.1436$$**, so the evidence for higher error on unseen artists falls short of the 0.05 significance threshold. Differences in genre mix or track characteristics may also contribute to the observed gap.
