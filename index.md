@@ -19,13 +19,14 @@ Four other audio inputs describe what a recording sounds like. `speechiness` ref
 
 ### Data cleaning
 
+#### Tracks
+
 - I removed the CSV index column `Unnamed: 0` and dropped one record with no track, album, or artist name. That record also had zero duration. I trimmed surrounding whitespace from the name columns.
 - I treated zeros in `tempo` and values of 0 or 1 in `time_signature` as missing. When a track appeared under multiple labels and a copy had a valid tempo, I used that value. All valid tempo values agreed within each track ID.
 - I dropped `release_date` because records for the same track ID could have conflicting dates. I matched 23,342 of the original 114,000 rows (20.5%) to the upstream table by track ID. Among IDs with multiple records, dates conflicted for 1.5% of matched IDs and 79.0% of unmatched IDs. For example, the course file assigns tracks from *The Complete Hank Williams* to years from 1956 through 2023, while Spotify lists the album as released in 1998.
-- I kept one row per `track_id` in `tracks_cleaned` so the same track would appear only once in the analyses and model splits. I used the median of the distinct popularity scores as the track's reference popularity. A separate `genre_track_cleaned` table preserves all 113,549 unique track–genre pairs, including tracks with multiple labels.
-- I analyzed the artist table separately and kept `id` as its key because different artists can share a name. I parsed the genre-tag lists, counted empty lists as zero recorded tags, and retained the 11 artists with blank follower counts. The string `"None"` was retained where it was an actual artist name. The prediction model takes its artist credits directly from the track table.
+- I kept one row per `track_id` so each track ID appears only once in the track-level analyses and belongs to a single model split. I used the median of the distinct popularity scores as the track's reference popularity and recorded the minimum, maximum, and whether they differed. I converted the columns to pandas dtypes that preserve missing values.
 
-The first five rows of `tracks_cleaned`, shown with selected columns, are below.
+`tracks_cleaned` contains 89,740 rows, one per track ID. The first five rows are shown with selected columns.
 
 | Track | Artist credits | Energy | Loudness (dB) | Danceability | Tempo (BPM) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -34,6 +35,73 @@ The first five rows of `tracks_cleaned`, shown with selected columns, are below.
 | To Begin Again | Ingrid Michaelson and ZAYN | 0.359 | $$-9.734$$ | 0.438 | 76.332 |
 | Can't Help Falling In Love | Kina Grannis | 0.0596 | $$-18.515$$ | 0.266 | 181.740 |
 | Hold On | Chord Overstreet | 0.443 | $$-9.681$$ | 0.618 | Missing |
+
+#### Track–genre pairs
+
+- After removing the track record with missing names, I selected `track_id` and `track_genre` before collapsing the track table to one row per ID.
+- I removed 450 repeated pairs. A track with several genre labels keeps one row for each label. I use `track_id` to link these labels to the audio features for genre comparisons.
+
+`genre_track_cleaned` contains 113,549 unique track–genre pairs across 114 genre labels. The first five rows are shown below.
+
+| Track ID | Track genre |
+| --- | --- |
+| `5SuOikwiRyPMVoIQDJUgSV` | acoustic |
+| `4qPNDBW1i3p13qLCt0Ki3A` | acoustic |
+| `1iJBSr7s7jYXzM8EGcbK5b` | acoustic |
+| `6lfxq3CG4xtTiEg7opyCyx` | acoustic |
+| `5vjLSffimiIP26QG5WcN2K` | acoustic |
+
+#### Artists
+
+- I read blank fields as missing and preserved the literal artist name `"None"`. I used the unique artist `id` as the key and kept rows with shared names because different artists can share a name.
+- I replaced the original `genres` text with a parsed list (`genres_list`) and added a count (`n_genres`). I counted empty lists as zero recorded tags.
+- I kept the 11 artists with blank follower counts and left those values missing when converting the column types. I analyzed this table separately. The prediction model takes its artist credits directly from the track table.
+
+`artists_cleaned` contains 1,162,095 rows, one per artist ID. The first five rows are shown below.
+
+| Artist ID | Artist name | Followers | Popularity | Genre tags | Number of tags |
+| --- | --- | ---: | ---: | --- | ---: |
+| `0DheY5irMjBUeLybbCUEZ2` | Armid & Amir Zare Pashai feat. Sara Rouzbehani | 0 | 0 | `[]` | 0 |
+| `0DlhY15l3wsrnlfGio2bjU` | ปูนา ภาวิณี | 5 | 0 | `[]` | 0 |
+| `0DmRESX2JknGPQyO15yxg7` | Sadaa | 0 | 0 | `[]` | 0 |
+| `0DmhnbHjm1qw6NCYPeZNgJ` | Tra'gruda | 0 | 0 | `[]` | 0 |
+| `0Dn11fWM7vHQ3rinvWEl4E` | Ioannis Panoutsopoulos | 2 | 0 | `[]` | 0 |
+
+#### Cleaned column dictionary
+
+| Column | Cleaned table | Meaning |
+| --- | --- | --- |
+| `track_id` | `tracks_cleaned`, `genre_track_cleaned` | Spotify track ID. It is unique in the tracks table and forms a unique pair with `track_genre` in the genre table. |
+| `artists` | `tracks_cleaned` | Credited artist names. Multiple names are separated by a semicolon. |
+| `album_name` | `tracks_cleaned` | Name of the album associated with the track. |
+| `track_name` | `tracks_cleaned` | Track title. |
+| `duration_ms` | `tracks_cleaned` | Track length in milliseconds. |
+| `explicit` | `tracks_cleaned` | Whether Spotify flags the track as containing explicit content. |
+| `danceability` | `tracks_cleaned` | Suitability for dancing based on rhythm and beat characteristics, scored from 0 to 1. |
+| `energy` | `tracks_cleaned` | Perceived intensity and activity, scored from 0 to 1. This is the prediction target. |
+| `key` | `tracks_cleaned` | Estimated musical key, coded from 0 (C) to 11 (B). |
+| `loudness` | `tracks_cleaned` | Overall track loudness in decibels. |
+| `mode` | `tracks_cleaned` | Major (`1`) or minor (`0`) mode. |
+| `speechiness` | `tracks_cleaned` | Extent to which the track contains spoken words, scored from 0 to 1. |
+| `acousticness` | `tracks_cleaned` | Confidence that the recording is acoustic, scored from 0 to 1. |
+| `instrumentalness` | `tracks_cleaned` | Likelihood that the track has no vocals, scored from 0 to 1. |
+| `liveness` | `tracks_cleaned` | Likelihood that a live audience was present, scored from 0 to 1. |
+| `valence` | `tracks_cleaned` | How positive the track sounds, scored from 0 to 1. |
+| `time_signature` | `tracks_cleaned` | Estimated beats per measure. The cleaned values are 3, 4, 5, or missing. |
+| `tempo` | `tracks_cleaned` | Estimated beats per minute. A track can have a missing estimate. |
+| `popularity_ref` | `tracks_cleaned` | Median of the distinct popularity scores observed for the track. |
+| `popularity_min` | `tracks_cleaned` | Lowest observed popularity score for the track. |
+| `popularity_max` | `tracks_cleaned` | Highest observed popularity score for the track. |
+| `popularity_conflict` | `tracks_cleaned` | Whether the track has more than one distinct observed popularity score. |
+| `track_genre` | `genre_track_cleaned` | Genre label assigned to the track in the source file. |
+| `id` | `artists_cleaned` | Unique Spotify artist ID. |
+| `followers` | `artists_cleaned` | Artist's Spotify follower count, which may be missing. |
+| `name` | `artists_cleaned` | Artist name. Several artist IDs may share a name. |
+| `popularity` | `artists_cleaned` | Spotify popularity score for the artist, from 0 to 100. |
+| `genres_list` | `artists_cleaned` | Parsed list of recorded genre tags for the artist. |
+| `n_genres` | `artists_cleaned` | Number of tags in `genres_list`. An empty list has a count of zero. |
+
+[Source field definitions from DSC 80](https://dsc80.com/proj04/project4-music/#dataset-description)
 
 ### Univariate analysis
 
