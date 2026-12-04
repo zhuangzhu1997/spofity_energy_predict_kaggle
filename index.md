@@ -119,7 +119,7 @@ Energy and loudness are strongly positively correlated across all 89,740 cleaned
 
 #### Energy by genre
 
-I kept sleep and classical because they had similarly low median Energy but different distribution shapes in the exploratory analysis. Using only Energy scores from the training set, I added three genres by maximizing the smallest Wasserstein distance among the ten pairs of genres. When groups tied, I chose the one with the highest average distance. This selected tango, reggaeton, and death metal, alongside sleep and classical.
+I kept sleep and classical because they had similarly low median Energy but different distribution shapes in the exploratory analysis. Using only Energy scores from the training set, I added three genres by maximizing the smallest Wasserstein distance among pairs of 5 genres. When groups tied, I chose the one with the highest average distance. This selected tango, reggaeton, and death metal, alongside sleep and classical.
 
 I kept the original Spotify labels. The five groups span music tagged for sleep, classical repertoire, two distinct dance traditions in tango and reggaeton, and extreme metal. Sleep and classical have low medians, with sleep spread across a wider range. Tango falls in the middle, reggaeton tends higher, and most death metal tracks are near the top of the scale.
 
@@ -237,7 +237,7 @@ I keep each track's assignment from the original 80/20 split by track ID, then f
 - **Training median.** A constant predictor that minimizes absolute error on the training targets.
 - **Ridge regression.** A linear model with regularization strength $$\alpha = 10$$. The pipeline constructs features, imputes missing values with medians and adds missingness indicators, standardizes the features, and fits Ridge.
 
-Of the 12 original Ridge inputs, 10 are quantitative, none are ordinal, and two are nominal. The quantitative inputs are danceability, loudness, speechiness, acousticness, instrumentalness, liveness, valence, tempo, duration, and the estimated beats per measure. I log-transform duration, represent major and minor mode with a binary column, and encode musical key by its sine and cosine so that keys near the ends of the scale remain close. This gives 13 columns before adding missingness indicators. Predictions are clipped to $$[0, 1]$$ for evaluation.
+Of the 12 original Ridge inputs, 10 are quantitative, none are ordinal, and two are nominal. The quantitative inputs are danceability, loudness, speechiness, acousticness, instrumentalness, liveness, valence, tempo, duration, and the estimated beats per measure. I log-transform duration, represent major and minor mode with a binary column, and encode musical key by its sine and cosine so that keys are arranged in a circular order. This gives 13 columns before adding missingness indicators. Predictions are clipped to $$[0, 1]$$ for evaluation.
 
 Energy and loudness were strongly associated in the EDA, giving a linear model a useful starting point. Ridge achieved a test MAE of **0.1149**, compared with 0.3065 for the training median. About **43%** of Ridge predictions still had an absolute error greater than 0.10 Energy units.
 
